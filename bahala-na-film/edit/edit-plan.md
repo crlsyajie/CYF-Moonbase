@@ -74,6 +74,11 @@ Note: Sound Collection tracks are licensed for videos on Facebook and Instagram.
 | `exports/BAHALANA_v01_9x16_43s_nomusic.mp4` | 42.5 s | Master: voices, captions, time stamps, end card (built) |
 | `exports/BAHALANA_v01_9x16_15s_nomusic.mp4` | 15 s | Cutdown: 3:17 AM mug and the sink → dawn alarm → "Chapter seven." → whisper (built) |
 | `exports/BAHALANA_v01_9x16_07s_nomusic.mp4` | 7 s | Hook: "Test one. Chapter seven." → her frozen face → "…bahala na." (built) |
+| **`exports/BAHALANA_v02_9x16_46s_nomusic.mp4`** | 45.75 s | **v02 master (post this).** Cold open (0–3.95 s, Gen 3 6.05–10.0: "Test one. Chapter seven." → Bea's face) → "THE NIGHT BEFORE" card (0.9 s) → Gen 1 + Gen 2 + Gen 3 (trimmed to 13.9), ending on Bea's "…bahala na" face with "BAHALA NA" over the last 0.8 s; no black end card |
+| `exports/BAHALANA_v02_9x16_15s_nomusic.mp4` | 15.3 s | v02 cutdown: cold open → card → 3 AM mug → dawn alarm → whisper ending |
+| `exports/BAHALANA_v02_9x16_08s_nomusic.mp4` | 7.8 s | v02 hook: "Test one. Chapter seven." → frozen face → "…bahala na." → title |
+
+v02 changes (pre-posting notes): cold open hook; card says "THE NIGHT BEFORE" (8:04 PM → 7:29 AM is ~11.5 h, so "8 hours earlier" would be wrong); end card removed; yellow translations 38 → 56 px (main 56 → 60 px); "BOX DIARIES | EP. 1" tag top-right during the cold open and the last 2.6 s. Arial Rounded has no "·", so the tag uses "|".
 
 Rebuild everything with `python3 edit/build_cut.py` (voices from `edit/babble.py`).
 
