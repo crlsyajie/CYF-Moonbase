@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Underpass Fight Previz</title>
+<meta name="claude:search" content="A 10-second low-fi 3D fight previz in Three.js: a teenage karate student fights off two older attackers in a wet railway underpass at night. Play, scrub and slow it down, switch between a six-shot director cut, free orbit and fixed cameras, and click any beat to jump to that hit. Mannequin figures, sodium light, teal neon and rain, like an animatic or stunt-viz pass before AI video generation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a film crew's previz monitor: terse, exact, nothing decorative.
+   IDEA: the production slate and the director's monitor on set.
+   PICTURE: the 3D scene itself, 16:9, full width at the top.
+   COLOUR and TYPE: concrete charcoal, chalk white, gaffer-tape yellow accent; Archivo condensed for titles, Archivo for text.
+   LAYOUT: monitor, then transport, then beat sheet and shot list side by side, then the story. */
+:root{color-scheme:dark;--bg:#131415;--panel:#1c1e20;--line:#2d3033;--ink:#ece8e1;--mute:#9a968f;--tape:#f2d13a;--ren:#f4f1ea;--dace:#e0453a;--moss:#8c9a5b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1{font-stretch:78%;font-weight:800;font-size:clamp(32px,4.6vw,50px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+h2{font-stretch:82%;font-weight:700;font-size:22px;margin:0 0 12px}
+.log{color:var(--mute);max-width:70ch;margin:0}
+.screen{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden;margin-top:18px}
+.screen canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.hud{position:absolute;pointer-events:none;font-size:13px;font-weight:600;letter-spacing:.02em;color:#fff;text-shadow:0 1px 3px #000}
+.hud.shot{left:12px;top:10px}.hud.tc{right:12px;top:10px;font-variant-numeric:tabular-nums;font-size:15px}
+.hud.cue{left:12px;bottom:10px;color:var(--tape);font-size:15px}
+.lab{position:absolute;transform:translate(-50%,-100%);pointer-events:none;font-size:12px;font-weight:700;white-space:nowrap;padding:2px 6px;border-radius:3px;background:rgba(0,0,0,.6);border-left:3px solid currentColor}
+.lab small{display:block;font-weight:500;color:#fff;font-size:11px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+button,select{font:inherit;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--tape);outline-offset:2px}
+button.play{background:var(--tape);color:#111;font-weight:700;border-color:var(--tape);min-width:92px}
+label.chk{display:flex;gap:6px;align-items:center;font-size:15px;min-height:44px}
+label.chk input{width:18px;height:18px;accent-color:var(--tape)}
+.scrub{position:relative;flex:1 1 100%;height:44px;order:-1}
+.scrub input{width:100%;height:44px;margin:0;accent-color:var(--tape);position:relative;z-index:2;background:transparent}
+.ticks{position:absolute;left:8px;right:8px;top:4px;height:8px;z-index:1}
+.ticks i{position:absolute;top:0;width:3px;height:8px;border-radius:1px;transform:translateX(-50%)}
+.cuts{position:absolute;left:8px;right:8px;bottom:4px;height:6px;z-index:1}
+.cuts i{position:absolute;bottom:0;width:1px;height:6px;background:var(--mute)}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(16px,3vw,36px)}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);padding:6px 8px}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td.t{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;color:var(--mute)}
+tr.beat{cursor:pointer}tr.beat:hover{background:#202326}tr.on{background:#2a2614}
+.code{font-weight:700;color:var(--tape);white-space:nowrap}
+.who{font-weight:700;white-space:nowrap}
+.story p{max-width:70ch;margin:0 0 12px}
+.note{color:var(--mute);font-size:13px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:6px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}.hud.cue{font-size:12px}.lab{font-size:10px}.lab small{display:none}}
+@media (prefers-reduced-motion:reduce){.screen{scroll-behavior:auto}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<section class="band">
+  <h1>Underpass: 10-second fight previz</h1>
+  <p class="log">A quiet 15-year-old karate student has to fight off two older guys under the train tracks, but the thing he won't let go of is the beat-up old belt in his bag.</p>
+
+  <div class="screen" id="screen">
+    <div class="loading" id="loading">Loading the 3D scene…</div>
+    <div class="hud shot" id="hudShot"></div>
+    <div class="hud tc" id="hudTc">00:00</div>
+    <div class="hud cue" id="hudCue"></div>
+  </div>
+
+  <div class="bar">
+    <div class="scrub"><div class="ticks" id="ticks"></div><div class="cuts" id="cuts"></div>
+      <input type="range" id="scrub" min="0" max="10" step="0.01" value="0" aria-label="Timeline"></div>
+    <button class="play" id="play">Play</button>
+    <button id="restart">Restart</button>
+    <button id="prevBeat" aria-label="Previous beat">◀ Beat</button>
+    <button id="nextBeat" aria-label="Next beat">Beat ▶</button>
+    <select id="speed" aria-label="Speed"><option value="1">1× speed</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select>
+    <select id="cam" aria-label="Camera"><option value="director">Director cut (6 shots)</option><option value="master">Wide master</option><option value="track">Side tracking</option><option value="orbit">Free orbit (drag)</option></select>
+    <label class="chk"><input type="checkbox" id="labels" checked> Move labels</label>
+    <label class="chk"><input type="checkbox" id="loop" checked> Loop</label>
+    <button id="rec" hidden>Record 10 s WebM</button>
+  </div>
+  <div class="legend"><span><b style="background:var(--ren)"></b>Ren</span><span><b style="background:var(--dace)"></b>Dace</span><span><b style="background:var(--moss)"></b>Moss</span><span><b style="background:var(--tape)"></b>Contact</span><span>Grey marks under the timeline are shot cuts. Keys: space plays, arrows step a beat.</span></div>
+</section>
+
+<section class="band grid">
+  <div>
+    <h2>Beat sheet</h2>
+    <table class="stack"><thead><tr><th>Time</th><th>Who</th><th>Code</th><th>Action</th></tr></thead><tbody id="beats"></tbody></table>
+    <p class="note">Codes come from the fight engine's short-code list: KAR is Shotokan karate, JKD-T6 is a parry with a hit on the same beat, JKD-F3 is a pendulum step back. A dash means an ordinary street move with no style code.</p>
+  </div>
+  <div>
+    <h2>Shot list</h2>
+    <table class="stack"><thead><tr><th>Shot</th><th>Time</th><th>Frame</th><th>Lens</th></tr></thead><tbody id="shots"></tbody></table>
+    <div class="story" style="margin-top:22px">
+      <h2>Story</h2>
+      <p>Ren is walking home from practice through a wet railway underpass at night. Dace and Moss corner him for his bag. He doesn't want a fight, but he isn't giving up the bag. He handles them both with clean, basic karate.</p>
+      <p>Then a train goes over and he just stands there breathing, still ready, while they stay down. The last thing he does is lower his hands. He never smiles.</p>
+      <p class="note">Low-fi motion pass: mannequins, blocking, timing and lenses only. Feet slide a little between keys; Seedance supplies the real bodies, cloth and contact.</p>
+    </div>
+  </div>
+</section>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+{
+const DUR = 10, D2R = Math.PI / 180;
+const $ = id => document.getElementById(id);
+const screenEl = $('screen');
+
+/* ---------- choreography data ---------- */
+const BEATS = [
+  {t:0.70, who:'Ren',  code:'—',      act:'Sets the bag down, drops into a left-lead stance'},
+  {t:1.40, who:'Dace', code:'—',      act:'Wild right hook'},
+  {t:1.45, who:'Ren',  code:'JKD-T6', act:'Knocks the hook outward with the lead hand'},
+  {t:1.65, who:'Ren',  code:'KAR-H2', act:'Gyaku-zuki, reverse punch to the body', hit:'D'},
+  {t:2.50, who:'Moss', code:'—',      act:'Rushes in from behind-left to grab'},
+  {t:2.85, who:'Ren',  code:'KAR-K4', act:'Yoko-geri kekomi, side thrust kick to the middle', hit:'M'},
+  {t:4.15, who:'Dace', code:'—',      act:'Right cross, misses'},
+  {t:4.15, who:'Ren',  code:'JKD-F3', act:'Pendulum step back out of range'},
+  {t:4.55, who:'Ren',  code:'KAR-K2', act:'Mae-geri, lead-leg front kick to the stomach', hit:'D'},
+  {t:5.50, who:'Moss', code:'—',      act:'Big haymaker'},
+  {t:5.50, who:'Ren',  code:'—',      act:'Ducks under it'},
+  {t:5.80, who:'Ren',  code:'KAR-H18',act:'Yoko empi, side elbow to the ribs', hit:'M'},
+  {t:6.60, who:'Dace', code:'—',      act:'Lunging tackle'},
+  {t:6.95, who:'Ren',  code:'KAR-K5', act:'Mawashi-geri, roundhouse to the body', hit:'D'},
+  {t:7.70, who:'Ren',  code:'—',      act:'Zanshin: stays ready while the train passes, then lowers his hands'}
+];
+const SHOTS = [
+  {n:1, a:0.0, b:2.4,  frame:'Wide, low 3/4, slow push', mm:24},
+  {n:2, a:2.4, b:3.6,  frame:'Medium side profile', mm:35},
+  {n:3, a:3.6, b:5.0,  frame:'Over Dace’s shoulder, handheld', mm:50},
+  {n:4, a:5.0, b:6.4,  frame:'Low tracking, handheld', mm:24},
+  {n:5, a:6.4, b:8.0,  frame:'High wide 3/4', mm:35},
+  {n:6, a:8.0, b:10.0, frame:'Slow push-in on Ren', mm:'50→75'}
+];
+
+/* pose angles in degrees. lean +fwd, twist +left, tilt +left; s=shoulder f/o/y (fwd, out, inward yaw), e=elbow; h=hip f/o/y, k=knee */
+const BASE = {lean:0,twist:0,tilt:0,nod:0,lsf:5,lso:8,lsy:0,le:12,rsf:5,rso:8,rsy:0,re:12,lhf:0,lho:3,lhy:0,lk:4,rhf:0,rho:3,rhy:0,rk:4};
+const KEYS = Object.keys(BASE);
+const P = o => Object.assign({}, BASE, o);
+const kamae = {lean:6,twist:22,lsf:55,lso:6,lsy:-8,le:78,rsf:30,rso:14,rsy:18,re:118,lhf:30,lho:6,lhy:-18,lk:30,rhf:-22,rho:6,rhy:-12,rk:20};
+const POSES = {
+  relax:P({}),
+  kamae:P(kamae),
+  evade:P({...kamae,lean:-14,lhf:36,lk:14,rhf:-12,rk:38}),
+  parry:P({...kamae,twist:30,lsf:62,lso:38,lsy:-35,le:48}),
+  gyaku:P({lean:12,twist:38,lsf:-18,lso:14,le:115,rsf:86,rso:-4,rsy:4,re:4,lhf:36,lho:6,lhy:-18,lk:40,rhf:-32,rho:6,rhy:-12,rk:6}),
+  skChamber:P({tilt:18,lean:4,lsf:55,lso:10,le:105,rsf:25,rso:20,re:110,lhf:4,lk:16,rhf:72,rho:28,rk:118}),
+  skExtend:P({tilt:40,lsf:62,lso:20,le:100,rsf:-5,rso:42,re:20,lhf:-2,lho:6,lk:12,rhf:12,rho:86,rk:2}),
+  fkChamber:P({lean:-6,twist:8,lsf:50,lso:10,le:95,rsf:35,rso:15,rsy:15,re:115,lhf:88,lk:110,rhf:-4,rk:14}),
+  fkExtend:P({lean:-14,twist:8,lsf:40,lso:20,le:80,rsf:30,rso:22,re:110,lhf:84,lk:4,rhf:-6,rk:12}),
+  duck:P({lean:38,twist:10,lsf:62,lso:5,lsy:15,le:125,rsf:62,rso:5,rsy:15,re:125,lhf:55,lho:8,lk:80,rhf:20,rho:8,rk:75}),
+  empi:P({lean:18,tilt:-12,lsf:72,lsy:45,le:105,rsf:5,rso:84,re:150,lhf:40,lho:14,lk:50,rhf:10,rho:14,rk:42}),
+  rhChamber:P({tilt:20,lean:2,lsf:58,lso:10,le:100,rsf:-15,rso:30,re:40,lhf:6,lk:16,rhf:62,rho:62,rk:122}),
+  rhExtend:P({tilt:34,lean:4,lsf:60,lso:14,le:100,rsf:-35,rso:35,re:20,lhf:4,lk:14,rhf:30,rho:78,rk:10}),
+  lowered:P({lean:2,lsf:12,lso:10,le:25,rsf:12,rso:10,re:25,lhf:8,lho:6,lk:8,rhf:-8,rho:6,rk:6}),
+  sguard:P({lean:8,twist:14,lsf:45,lso:10,le:100,rsf:32,rso:18,re:118,lhf:16,lho:6,lk:16,rhf:-16,rho:6,rk:14}),
+  hookWind:P({lean:6,twist:-30,lsf:50,lso:10,le:95,rsf:30,rso:70,re:70,lhf:18,lk:20,rhf:-18,rk:12}),
+  hookSwing:P({lean:14,twist:40,lsf:30,lso:15,le:110,rsf:80,rso:10,rsy:55,re:80,lhf:24,lk:26,rhf:-22,rk:10}),
+  fold:P({lean:42,nod:15,lsf:45,lso:4,lsy:30,le:125,rsf:45,rso:4,rsy:30,re:125,lhf:30,lk:42,rhf:-6,rk:34}),
+  cross:P({lean:14,twist:42,lsf:40,lso:10,le:120,rsf:88,rso:-2,rsy:4,re:4,lhf:30,lk:30,rhf:-28,rk:8}),
+  lunge:P({lean:38,lsf:72,lso:10,le:25,rsf:72,rso:10,re:25,lhf:45,lk:45,rhf:-40,rk:12}),
+  hitSide:P({lean:28,tilt:-22,lsf:20,lso:40,le:40,rsf:40,rso:10,rsy:30,re:110,lhf:20,lk:30,rhf:-10,rk:20}),
+  sit:P({lean:-22,lsf:-48,lso:16,le:6,rsf:-48,rso:16,re:6,lhf:82,lho:10,lk:20,rhf:74,rho:10,rk:48}),
+  crossed:P({lean:-3,lsf:42,lso:0,lsy:62,le:105,rsf:42,rso:0,rsy:62,re:105,lho:8,rho:8}),
+  grab:P({lean:16,lsf:78,lso:8,le:18,rsf:78,rso:8,re:18,lhf:30,lk:24,rhf:-28,rk:14}),
+  blown:P({lean:-16,tilt:6,lsf:35,lso:55,le:30,rsf:35,rso:55,re:30,lhf:18,lk:18,rhf:-12,rk:24}),
+  stagger:P({lean:22,lsf:30,lso:20,le:60,rsf:20,rso:22,re:50,lhf:10,lk:28,rhf:-14,rk:22}),
+  hayWind:P({lean:-4,twist:-42,lsf:52,lso:10,le:90,rsf:48,rso:72,re:62,lhf:16,lk:16,rhf:-16,rk:12}),
+  haySwing:P({lean:16,twist:44,lsf:28,lso:18,le:100,rsf:82,rso:8,rsy:62,re:70,lhf:26,lk:28,rhf:-22,rk:8}),
+  hitElbow:P({lean:30,tilt:24,lsf:30,lso:5,lsy:40,le:120,rsf:40,rso:20,re:60,lhf:20,lk:40,rhf:-6,rk:36}),
+  kneel:P({lean:26,nod:10,lsf:20,lso:6,lsy:20,le:60,rsf:22,rso:6,re:50,lhf:5,lk:92,rhf:-5,rk:96}),
+  slump:P({lean:58,nod:10,lsf:62,lso:8,le:30,rsf:62,rso:8,re:30,lhf:12,lk:100,rhf:4,rk:104})
+};
+/* [time, pose, x, z, faces, yaw offset deg, ease into this key] */
+const TRACKS = {
+  R:[[0,'relax',0,0,'D',0],[0.7,'kamae',0,0,'D',-35],[1.25,'kamae',0.05,0,'D',-35],[1.45,'parry',0.12,0,'D',-35,'o'],
+     [1.65,'gyaku',0.28,0.02,'D',-35,'o'],[1.95,'gyaku',0.28,0.02,'D',-35],[2.25,'kamae',0.15,-0.05,'D',-35],
+     [2.6,'skChamber',0.1,-0.12,'M',90,'o'],[2.85,'skExtend',0.12,-0.15,'M',90,'o'],[3.15,'skChamber',0.1,-0.12,'M',90],
+     [3.5,'kamae',0.05,-0.1,'D',-35],[3.95,'kamae',0,-0.1,'D',-35],[4.15,'evade',-0.28,-0.12,'D',-35,'o'],
+     [4.38,'fkChamber',-0.18,-0.12,'D',-5,'o'],[4.55,'fkExtend',-0.06,-0.12,'D',-5,'o'],[4.8,'fkChamber',-0.1,-0.12,'D',-5],
+     [5.1,'kamae',-0.2,-0.2,'M',-35],[5.5,'duck',-0.5,-0.4,'M',60,'o'],[5.8,'empi',-0.72,-0.55,'M',90,'o'],[6.15,'empi',-0.72,-0.55,'M',90],
+     [6.5,'kamae',-0.65,-0.45,'D',-35],[6.75,'rhChamber',-0.62,-0.42,'D',45,'o'],[6.95,'rhExtend',-0.6,-0.4,'D',70,'o'],
+     [7.3,'rhChamber',-0.6,-0.4,'D',40],[7.7,'kamae',-0.58,-0.38,'D',-35],[9.0,'kamae',-0.58,-0.38,'D',-35],
+     [9.3,'kamae',-0.58,-0.38,'D',-35],[10,'lowered',-0.55,-0.36,'D',-15]],
+  D:[[0,'sguard',2.0,0.45,'R',-20],[0.9,'sguard',1.55,0.3,'R',-20],[1.15,'hookWind',1.3,0.22,'R',-10],[1.45,'hookSwing',1.1,0.16,'R',0,'o'],
+     [1.7,'fold',0.98,0.12,'R',0,'o'],[2.2,'fold',1.5,0.3,'R',0],[2.9,'fold',1.7,0.35,'R',10],[3.5,'sguard',1.6,0.3,'R',-20],
+     [3.9,'sguard',1.2,0.15,'R',-20],[4.15,'cross',0.9,0.08,'R',-20,'o'],[4.4,'sguard',0.88,0.06,'R',-20],[4.6,'fold',0.92,0.06,'R',0,'o'],
+     [5.2,'fold',1.7,0.3,'R',10],[6.0,'sguard',1.65,0.3,'R',-20],[6.35,'lunge',1.25,0.1,'R',0],[6.8,'lunge',0.45,-0.25,'R',0,'i'],
+     [7.0,'hitSide',0.5,-0.2,'R',0,'o'],[7.6,'sit',0.95,0.05,'R',10],[8.6,'sit',1.15,0.12,'R',10],[10,'sit',1.4,0.2,'R',10]],
+  M:[[0,'crossed',-1.9,-1.3,'R',0],[1.7,'crossed',-1.8,-1.25,'R',0],[2.05,'grab',-1.4,-1.1,'R',0],[2.75,'grab',-0.68,-0.78,'R',0,'i'],
+     [2.95,'blown',-0.8,-0.88,'R',0,'o'],[3.45,'blown',-1.9,-1.9,'R',0,'o'],[4.1,'stagger',-1.95,-1.85,'R',0],[4.8,'stagger',-1.6,-1.35,'R',0],
+     [5.2,'hayWind',-1.25,-1.0,'R',0],[5.5,'haySwing',-1.08,-0.84,'R',10,'o'],[5.85,'hitElbow',-1.12,-0.86,'R',0,'o'],
+     [6.5,'kneel',-1.3,-1.0,'R',20],[7.2,'slump',-1.35,-1.05,'R',20],[10,'slump',-1.4,-1.08,'R',20]]
+};
+const EASE = {io:u=>u*u*(3-2*u), o:u=>1-(1-u)**3, i:u=>u*u*u, l:u=>u};
+
+/* ---------- renderer and scene ---------- */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+screenEl.prepend(renderer.domElement);
+$('loading').remove();
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x090c11);
+scene.fog = new THREE.FogExp2(0x0a0e14, 0.03);
+const camera = new THREE.PerspectiveCamera(40, 16/9, 0.05, 220);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enabled = false; controls.enableDamping = true; controls.target.set(0, 1, 0);
+
+const std = (c, r=0.8, m=0) => new THREE.MeshStandardMaterial({color:c, roughness:r, metalness:m});
+const glow = (c, i=2) => new THREE.MeshStandardMaterial({color:0x000000, emissive:c, emissiveIntensity:i});
+function box(w,h,d,mat,x,y,z,cast=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;scene.add(m);return m;}
+
+/* ground, puddles, markings */
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(120,80), std(0x1a1d21,0.32,0.3));
+ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+const puddleMat = std(0x0b0d10, 0.04, 0.85);
+[[0.8,1.4,1.1],[-1.6,0.6,0.9],[2.6,-1.2,1.3],[-3.4,-0.6,0.8],[0.2,-1.9,0.7],[5,1,1.5]].forEach(([x,z,r])=>{
+  const p=new THREE.Mesh(new THREE.CircleGeometry(r,28),puddleMat);p.rotation.x=-Math.PI/2;p.position.set(x,0.003,z);p.scale.y=0.6;p.receiveShadow=true;scene.add(p);});
+const lineMat = std(0xb8a045,0.6);
+for(let x=-40;x<40;x+=3) box(1.6,0.004,0.1,lineMat,x,0.002,1.25,false);
+/* deck, pillars, neon, barriers */
+const concrete = std(0x3a3c3f,0.92), neon = glow(0x2fd6c8,3.2);
+box(120,0.9,8,std(0x24272b,0.95),0,5.45,0,false);
+for(const z of [-2.4,2.4]) for(let x=-27.4;x<30;x+=5){
+  box(0.7,5,0.7,concrete,x,2.5,z);
+  box(0.06,2.4,0.5,neon,x+(z<0?0:0),1.9,z+(z<0?0.36:-0.36),false);
+}
+for(const z of [-4.6,4.6]) for(let x=-40;x<40;x+=2.1) box(2,0.8,0.5,std(0x55575a,0.9),x,0.4,z);
+/* ceiling lamps */
+const warm = 0xffa64d;
+for(let x=-15;x<=15;x+=5){ box(1.2,0.08,0.25,glow(warm,4),x,4.98,0,false); const L=new THREE.PointLight(warm,9,14,1.6);L.position.set(x,4.6,0);scene.add(L);}
+const flick = new THREE.PointLight(0xdfffff, 4, 10, 1.6); flick.position.set(-5,4.6,-1.5); scene.add(flick);
+const flickTube = box(1.2,0.06,0.12,glow(0xdfffff,3),-5,4.98,-1.5,false);
+const key = new THREE.SpotLight(warm, 70, 18, 0.85, 0.6, 1.4);
+key.position.set(0.5,4.9,0.8); key.target.position.set(-0.2,0,-0.3); key.castShadow = true;
+key.shadow.mapSize.set(1024,1024); key.shadow.bias = -0.0004; scene.add(key, key.target);
+const tealA = new THREE.PointLight(0x2fd6c8,5,9,1.5); tealA.position.set(-2.4,1.6,-1.9); scene.add(tealA);
+const tealB = new THREE.PointLight(0x2fd6c8,4,9,1.5); tealB.position.set(2.6,1.6,1.9); scene.add(tealB);
+scene.add(new THREE.HemisphereLight(0x3a4c6e, 0x0b0b0b, 0.45));
+
+/* city beyond the underpass */
+function windowTex(seed){
+  const c=document.createElement('canvas');c.width=64;c.height=128;const g=c.getContext('2d');
+  g.fillStyle='#07090c';g.fillRect(0,0,64,128);let s=seed;
+  const rnd=()=>((s=(s*9301+49297)%233280)/233280);
+  for(let y=4;y<124;y+=8)for(let x=4;x<60;x+=8){const r=rnd();if(r<0.42){g.fillStyle=r<0.12?'#7fd8ff':r<0.3?'#ffcf8a':'#ffe6b8';g.fillRect(x,y,5,5);}}
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;return t;
+}
+for(let i=0;i<34;i++){
+  const side=i%2?1:-1,w=6+(i*7%9),h=10+(i*13%28),d=6;
+  const tex=windowTex(i*17+3);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(w/8,h/16);
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:0x101318,roughness:.9,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:0.9}));
+  m.position.set(-60+(i>>1)*7.2,h/2,side*(16+(i*5%10)));scene.add(m);
+}
+/* elevated train on a side viaduct */
+box(120,0.6,3,std(0x2a2c30,0.9),0,4.2,-11,false);
+const train = new THREE.Group(); scene.add(train);
+for(let c=0;c<4;c++){
+  const car=new THREE.Mesh(new THREE.BoxGeometry(17,2.8,2.8),std(0x8d9399,0.5,0.4));car.position.set(c*17.6,6,-11);train.add(car);
+  const win=new THREE.Mesh(new THREE.BoxGeometry(16,0.9,2.85),glow(0xe8f4ff,2.4));win.position.set(c*17.6,6.3,-11);train.add(win);
+}
+const trainLight = new THREE.PointLight(0xcfe6ff, 0, 22, 1.2); scene.add(trainLight);
+/* passing car */
+const car = new THREE.Group(); scene.add(car);
+const body = new THREE.Mesh(new THREE.BoxGeometry(4.2,1.2,1.8),std(0x1f2a36,0.4,0.6)); body.position.y=0.75; car.add(body);
+const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.25,1.4),glow(0xfff4dc,6)); hl.position.set(2.1,0.75,0); car.add(hl);
+const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.2,1.4),glow(0xff2a2a,4)); tl.position.set(-2.1,0.8,0); car.add(tl);
+car.position.z = 8;
+/* rain outside the deck */
+const RN = 1600, rainPos = new Float32Array(RN*6), rainSeed = [];
+for(let i=0;i<RN;i++){ const z=(Math.random()<.5?-1:1)*(4.4+Math.random()*12); rainSeed.push([(Math.random()-.5)*50, Math.random()*12, z]); }
+const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos,3));
+scene.add(new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({color:0x8fa6bf, transparent:true, opacity:0.35})));
+/* Ren's bag */
+box(0.55,0.28,0.3,std(0x15171a,0.7),-0.45,0.14,0.75).rotation.y = 0.5;
+
+/* ---------- fighters ---------- */
+function capsule(r,len,mat){const m=new THREE.Mesh(new THREE.CapsuleGeometry(r,Math.max(0.001,len-2*r),4,10),mat);m.castShadow=true;m.receiveShadow=true;return m;}
+function joint(parent,x,y,z,order='YXZ'){const g=new THREE.Group();g.position.set(x,y,z);g.rotation.order=order;parent.add(g);return g;}
+function makeFighter({id,name,height,girth,top,bottom,shoe,color,belt}){
+  const s=height/1.75, G=girth, skin=std(0xb98a6a,0.7), T=std(top,0.85), B=std(bottom,0.85), S=std(shoe,0.6);
+  const root=new THREE.Group(); scene.add(root);
+  const body=new THREE.Group(); body.scale.setScalar(s); root.add(body);
+  const pelvis=joint(body,0,0.95,0); const pm=new THREE.Mesh(new THREE.BoxGeometry(0.3*G,0.17,0.2*G),B); pm.castShadow=true; pelvis.add(pm);
+  if(belt){const b=new THREE.Mesh(new THREE.TorusGeometry(0.16*G,0.022,6,20),std(0x0d0d0d,0.6));b.rotation.x=Math.PI/2;b.scale.z=0.65;b.position.y=0.07;pelvis.add(b);}
+  const spine=joint(pelvis,0,0.05,0);
+  const torso=capsule(0.15*G,0.52,T); torso.scale.set(1.18,1,0.72); torso.position.y=0.27; spine.add(torso);
+  if(id==='D'){const hood=new THREE.Mesh(new THREE.SphereGeometry(0.1,10,8),T);hood.position.set(0,0.5,-0.1);hood.scale.set(1.4,0.8,0.8);spine.add(hood);}
+  const head=joint(spine,0,0.6,0); const hm=new THREE.Mesh(new THREE.SphereGeometry(0.115,16,12),skin); hm.position.y=0.1; hm.castShadow=true; head.add(hm);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.118,16,8,0,Math.PI*2,0,Math.PI*0.3),std(0x141210,0.9)); hair.position.y=0.11; head.add(hair);
+  const nose=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.04,0.05),skin); nose.position.set(0,0.09,0.115); head.add(nose);
+  const parts={root,body,pelvis,spine,head}, marks=[];
+  for(const side of ['l','r']){
+    const sx=side==='l'?1:-1;
+    const sh=joint(spine,sx*0.19*G,0.5,0); const ua=capsule(0.052*G,0.3,T); ua.position.y=-0.145; sh.add(ua);
+    const el=joint(sh,0,-0.29,0,'XYZ'); const fa=capsule(0.045,0.27,id==='R'?skin:T); fa.position.y=-0.13; el.add(fa);
+    const fist=new THREE.Mesh(new THREE.SphereGeometry(0.055,10,8),skin); fist.position.y=-0.29; fist.castShadow=true; el.add(fist);
+    const hip=joint(pelvis,sx*0.1*G,-0.04,0); const th=capsule(0.078*G,0.45,B); th.position.y=-0.22; hip.add(th);
+    const kn=joint(hip,0,-0.44,0,'XYZ'); const shn=capsule(0.062,0.44,B); shn.position.y=-0.22; kn.add(shn);
+    const an=joint(kn,0,-0.44,0,'XYZ'); const ft=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.07,0.25),S); ft.position.set(0,-0.035,0.06); ft.castShadow=true; an.add(ft);
+    const fm=new THREE.Object3D(); fm.position.set(0,-0.07,0.06); an.add(fm);
+    const km=new THREE.Object3D(); km.position.set(0,0,0.06); kn.add(km);
+    const hmk=new THREE.Object3D(); hmk.position.y=-0.33; el.add(hmk);
+    marks.push(fm,km,hmk);
+    Object.assign(parts,{[side+'Sh']:sh,[side+'El']:el,[side+'Hip']:hip,[side+'Kn']:kn,[side+'An']:an,[side+'Fist']:fist});
+  }
+  const pmk=new THREE.Object3D(); pmk.position.y=-0.09; pelvis.add(pmk); marks.push(pmk);
+  const lab=document.createElement('div'); lab.className='lab'; lab.style.color=color; screenEl.appendChild(lab);
+  return {...parts,id,name,s,marks,lab,color,chest:new THREE.Vector3()};
+}
+const F = {
+  R:makeFighter({id:'R',name:'Ren',height:1.63,girth:0.95,top:0xf0ede6,bottom:0x1c2742,shoe:0xe8e8e8,color:'#f4f1ea',belt:true}),
+  D:makeFighter({id:'D',name:'Dace',height:1.78,girth:1.0,top:0xb3261e,bottom:0x55595e,shoe:0x151515,color:'#e0453a'}),
+  M:makeFighter({id:'M',name:'Moss',height:1.88,girth:1.28,top:0x4f5a32,bottom:0x17181b,shoe:0x2a2018,color:'#8c9a5b'})
+};
+const r = v => v*D2R;
+function applyPose(f,p){
+  f.spine.rotation.set(r(p.lean), r(p.twist), -r(p.tilt));
+  f.head.rotation.set(r(p.nod - p.lean*0.55), -r(p.twist*0.45), r(p.tilt*0.4));
+  f.lSh.rotation.set(-r(p.lsf), -r(p.lsy), r(p.lso));
+  f.rSh.rotation.set(-r(p.rsf),  r(p.rsy), -r(p.rso));
+  f.lEl.rotation.x = -r(p.le); f.rEl.rotation.x = -r(p.re);
+  f.lHip.rotation.set(-r(p.lhf), -r(p.lhy), r(p.lho));
+  f.rHip.rotation.set(-r(p.rhf),  r(p.rhy), -r(p.rho));
+  f.lKn.rotation.x = r(p.lk); f.rKn.rotation.x = r(p.rk);
+  f.lAn.rotation.x = r((p.lhf - p.lk)*0.8); f.rAn.rotation.x = r((p.rhf - p.rk)*0.8);
+}
+function segment(track,t){
+  if(t<=track[0][0]) return [track[0],track[0],0];
+  for(let i=1;i<track.length;i++) if(t<track[i][0]){const a=track[i-1],b=track[i];return [a,b,EASE[b[6]||'io']((t-a[0])/(b[0]-a[0]))];}
+  const l=track[track.length-1]; return [l,l,0];
+}
+const lerp=(a,b,u)=>a+(b-a)*u;
+const yawTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+function lerpAngle(a,b,u){let d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;return a+d*u;}
+const tmp = new THREE.Vector3();
+function poseAll(t){
+  const segs={}, pos={};
+  for(const id in F){const [a,b,u]=segment(TRACKS[id],t);segs[id]=[a,b,u];pos[id]={x:lerp(a[2],b[2],u),z:lerp(a[3],b[3],u)};}
+  for(const id in F){
+    const f=F[id],[a,b,u]=segs[id],p={};
+    for(const k of KEYS) p[k]=lerp(POSES[a[1]][k],POSES[b[1]][k],u);
+    if(id==='R'&&t>7.7) p.lean+=Math.sin(t*5.5)*1.2;
+    applyPose(f,p);
+    const ya=yawTo(pos[id],pos[a[4]])+r(a[5]), yb=yawTo(pos[id],pos[b[4]])+r(b[5]);
+    f.root.position.set(pos[id].x,0,pos[id].z); f.root.rotation.y=lerpAngle(ya,yb,u);
+    f.root.updateMatrixWorld(true);
+    let min=Infinity; for(const m of f.marks){m.getWorldPosition(tmp);if(tmp.y<min)min=tmp.y;}
+    f.root.position.y=-min; f.root.updateMatrixWorld(true);
+    f.spine.localToWorld(f.chest.set(0,0.35,0));
+  }
+}
+
+/* ---------- impacts ---------- */
+const HITS = BEATS.filter(b=>b.hit);
+const ringMat = new THREE.MeshBasicMaterial({color:0xf2d13a,transparent:true,opacity:0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.08,0.12,32), ringMat); scene.add(ring);
+function impact(t){
+  let best=null; for(const h of HITS){const d=t-h.t; if(d>=0&&d<0.28) best={h,d};}
+  if(!best){ringMat.opacity=0;return 0;}
+  ring.position.copy(F[best.h.hit].chest); ring.lookAt(camera.position);
+  ring.scale.setScalar(1+best.d*14); ringMat.opacity=1-best.d/0.28;
+  return 1-best.d/0.28;
+}
+
+/* ---------- cameras ---------- */
+const vfov = mm => 2*Math.atan(12/mm)/D2R;
+const V = (x,y,z)=>new THREE.Vector3(x,y,z);
+function flat(a,b){return V(b.x-a.x,0,b.z-a.z).normalize();}
+function perpPlusZ(d){const p=V(-d.z,0,d.x);return p.z<0?p.negate():p;}
+function shake(t,amp){return V(Math.sin(t*13.1)+Math.sin(t*7.3)*0.6,Math.sin(t*11.7)*0.8+Math.sin(t*5.1)*0.5,Math.sin(t*9.4))
+  .multiplyScalar(amp);}
+function director(t){
+  const R=F.R.root.position, D=F.D.root.position, M=F.M.root.position;
+  const s=SHOTS.find(x=>t>=x.a&&t<x.b)||SHOTS[5], u=(t-s.a)/(s.b-s.a);
+  let pos,look,mm=typeof s.mm==='number'?s.mm:50;
+  if(s.n===1){look=V((R.x+D.x)/2,0.95,(R.z+D.z)/2);pos=look.clone().add(V(-1.1,-0.45,4.1).multiplyScalar(lerp(1,0.82,u)));}
+  else if(s.n===2){const mid=V((R.x+M.x)/2,0.95,(R.z+M.z)/2);pos=mid.clone().add(perpPlusZ(flat(R,M)).multiplyScalar(3.6)).setY(1.1);look=mid;}
+  else if(s.n===3){const d=flat(R,D);pos=V(D.x,1.65,D.z).add(d.multiplyScalar(1.6)).add(perpPlusZ(d).multiplyScalar(1.15)).add(shake(t,0.025));look=V(R.x,0.95,R.z);}
+  else if(s.n===4){look=V((R.x+M.x)/2,0.85,(R.z+M.z)/2);pos=look.clone().add(perpPlusZ(flat(R,M)).multiplyScalar(2.1)).add(V(0.4,lerp(-0.45,-0.25,u),0)).add(shake(t,0.04));}
+  else if(s.n===5){look=V((R.x+D.x)/2,0.75,(R.z+D.z)/2);pos=look.clone().add(V(lerp(-0.2,-0.7,u),2.7,3.0));}
+  else {const f=flat(R,D),a=r(-38),dir=V(f.x*Math.cos(a)+f.z*Math.sin(a),0,-f.x*Math.sin(a)+f.z*Math.cos(a));
+    pos=V(R.x,1.5,R.z).add(dir.multiplyScalar(lerp(3.4,2.6,EASE.io(u)))).add(shake(t,0.01*Math.max(0,trainAmt)));
+    look=V(R.x,lerp(1.2,1.4,EASE.io(u)),R.z);mm=lerp(50,75,EASE.io(u));}
+  return {pos,look,mm,s};
+}
+let trainAmt=0;
+function setCam(t,mode,kick){
+  let c;
+  if(mode==='director'){c=director(t);}
+  else if(mode==='master'){c={pos:V(0.1,2.6,4.4),look:V(-0.3,0.7,-0.5),mm:18};}
+  else if(mode==='track'){const R=F.R.root.position;c={pos:V(R.x+0.2,1.15,R.z+2.9),look:V(R.x,0.95,R.z),mm:28};}
+  if(mode==='orbit'){controls.update();$('hudShot').textContent='Free orbit · drag to look, scroll to zoom';return;}
+  camera.position.copy(c.pos).add(shake(t*3.1,0.05*kick)); camera.lookAt(c.look);
+  camera.fov=vfov(c.mm); camera.updateProjectionMatrix();
+  $('hudShot').textContent = c.s ? `Shot ${c.s.n} · ${c.s.frame} · ${typeof c.s.mm==='number'?c.s.mm:Math.round(c.mm)} mm` :
+    (mode==='master'?'Wide master · 18 mm':'Side tracking · 28 mm');
+}
+
+/* ---------- environment animation ---------- */
+function env(t,dt){
+  const tx=lerp(-80,60,(t-7.4)/2.8); train.position.x=tx;
+  const near=Math.max(0,1-Math.abs(tx+26)/40); trainAmt=t>7.4&&t<10.2?near:0;
+  trainLight.position.set(tx+30,5,-8); trainLight.intensity=trainAmt*40*(0.75+0.25*Math.sin(t*38));
+  car.position.x=lerp(-34,34,(t%10)/10);
+  const on=(Math.sin(t*23)+Math.sin(t*7.7))>-0.6; flick.intensity=on?4:0.2; flickTube.material.emissiveIntensity=on?3:0.15;
+  for(let i=0;i<RN;i++){const d=rainSeed[i];d[1]-=dt*11;if(d[1]<0)d[1]+=12;const j=i*6;
+    rainPos[j]=d[0];rainPos[j+1]=d[1];rainPos[j+2]=d[2];rainPos[j+3]=d[0]+0.02;rainPos[j+4]=d[1]+0.35;rainPos[j+5]=d[2];}
+  rainGeo.attributes.position.needsUpdate=true;
+}
+
+/* ---------- overlays ---------- */
+function labels(t,show){
+  const W=screenEl.clientWidth,H=screenEl.clientHeight;
+  for(const id in F){
+    const f=F[id];
+    if(!show){f.lab.style.display='none';continue;}
+    const b=BEATS.find(x=>x.who===f.name&&t>=x.t-0.3&&t<=x.t+0.45);
+    f.head.localToWorld(tmp.set(0,0.42,0)); tmp.project(camera);
+    if(tmp.z>1||Math.abs(tmp.x)>1.1||Math.abs(tmp.y)>1.1){f.lab.style.display='none';continue;}
+    f.lab.style.display='block'; f.lab.style.left=((tmp.x+1)/2*W)+'px'; f.lab.style.top=((1-tmp.y)/2*H)+'px';
+    f.lab.innerHTML = b ? `${f.name}${b.code!=='—'?' · '+b.code:''}<small></small>` : f.name;
+    if(b) f.lab.querySelector('small').textContent=b.act;
+  }
+}
+const tc = t => { const s=Math.floor(t), fr=Math.floor((t-s)*24); return `00:${String(s).padStart(2,'0')}:${String(fr).padStart(2,'0')}`; };
+
+/* ---------- page tables and timeline marks ---------- */
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col = {Ren:'var(--ren)',Dace:'var(--dace)',Moss:'var(--moss)'};
+$('beats').innerHTML = BEATS.map((b,i)=>`<tr class="beat" data-i="${i}" tabindex="0"><td class="t">${b.t.toFixed(2)} s</td><td class="who" style="color:${col[b.who]}">${b.who}</td><td class="code">${b.code}</td><td>${esc(b.act)}</td></tr>`).join('');
+$('shots').innerHTML = SHOTS.map(s=>`<tr><td><b>${s.n}</b></td><td class="t">${s.a.toFixed(1)}–${s.b.toFixed(1)} s</td><td>${esc(s.frame)}</td><td class="t">${s.mm} mm</td></tr>`).join('');
+$('ticks').innerHTML = BEATS.map(b=>`<i style="left:${b.t/DUR*100}%;background:${b.hit?'var(--tape)':col[b.who]};opacity:${b.hit?1:.7}"></i>`).join('');
+$('cuts').innerHTML = SHOTS.slice(1).map(s=>`<i style="left:${s.a/DUR*100}%"></i>`).join('');
+
+/* ---------- transport ---------- */
+let t=0, playing=false, last=performance.now(), mode='director';
+const scrub=$('scrub'), playBtn=$('play');
+function setPlaying(p){playing=p;playBtn.textContent=p?'Pause':'Play';}
+function jump(v){t=Math.max(0,Math.min(DUR,v));scrub.value=t;}
+playBtn.onclick=()=>{if(t>=DUR)jump(0);setPlaying(!playing);};
+$('restart').onclick=()=>{jump(0);setPlaying(true);};
+scrub.oninput=()=>{setPlaying(false);t=+scrub.value;};
+const beatTimes=[...new Set(BEATS.map(b=>b.t))].sort((a,b)=>a-b);
+const step=dir=>{setPlaying(false);const n=dir>0?beatTimes.find(x=>x>t+0.01):[...beatTimes].reverse().find(x=>x<t-0.01);if(n!=null)jump(n);};
+$('prevBeat').onclick=()=>step(-1); $('nextBeat').onclick=()=>step(1);
+$('cam').onchange=e=>{mode=e.target.value;controls.enabled=mode==='orbit';if(mode==='orbit'){camera.position.set(2.5,2.2,4.5);controls.target.set(-0.2,0.9,-0.3);camera.fov=vfov(28);camera.updateProjectionMatrix();}};
+document.querySelectorAll('tr.beat').forEach(tr=>{const go=()=>{setPlaying(false);jump(BEATS[+tr.dataset.i].t);};tr.onclick=go;tr.onkeydown=e=>{if(e.key==='Enter')go();};});
+addEventListener('keydown',e=>{if(e.target.closest('input,select,button,tr'))return;
+  if(e.code==='Space'){e.preventDefault();playBtn.click();} if(e.key==='ArrowRight')step(1); if(e.key==='ArrowLeft')step(-1);});
+try{const sv=JSON.parse(localStorage.getItem('underpassPreviz')||'{}');if(sv.cam){$('cam').value=sv.cam;$('cam').onchange({target:$('cam')});}if(sv.speed)$('speed').value=sv.speed;if(sv.labels===false)$('labels').checked=false;}catch(e){}
+const save=()=>{try{localStorage.setItem('underpassPreviz',JSON.stringify({cam:$('cam').value,speed:$('speed').value,labels:$('labels').checked}));}catch(e){}};
+['cam','speed','labels'].forEach(id=>$(id).addEventListener('change',save));
+
+/* recording works only where the page may save files (opened locally) */
+const local = location.protocol==='file:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+let rec=null;
+if(local && window.MediaRecorder){
+  const rb=$('rec'); rb.hidden=false;
+  rb.onclick=()=>{
+    if(rec) return;
+    const stream=renderer.domElement.captureStream(24), chunks=[];
+    rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm',videoBitsPerSecond:8e6});
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));a.download=`underpass-previz-${mode}.webm`;a.click();rec=null;rb.textContent='Record 10 s WebM';};
+    $('speed').value='1'; $('loop').checked=false; jump(0); setPlaying(true); rec.start(); rb.textContent='Recording…';
+  };
+}
+
+/* ---------- loop ---------- */
+const ro = new ResizeObserver(()=>{const w=screenEl.clientWidth,h=screenEl.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();});
+ro.observe(screenEl);
+let activeRow=-1;
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(playing){t+=dt*(+$('speed').value);
+    if(t>=DUR){ if(rec){rec.stop();setPlaying(false);t=DUR;} else if($('loop').checked) t=0; else {t=DUR;setPlaying(false);} }
+    scrub.value=t;}
+  poseAll(t); env(t,dt);
+  const kick=impact(t);
+  setCam(t,mode,kick);
+  labels(t,$('labels').checked);
+  $('hudTc').textContent=tc(t);
+  const cue=[...BEATS].reverse().find(b=>t>=b.t-0.05&&t<=b.t+0.6);
+  $('hudCue').textContent=cue?`${cue.who}${cue.code!=='—'?' · '+cue.code:''} · ${cue.act}`:'';
+  let ai=-1; BEATS.forEach((b,i)=>{if(t>=b.t-0.05)ai=i;});
+  if(ai!==activeRow){document.querySelectorAll('tr.beat').forEach((tr,i)=>tr.classList.toggle('on',i===ai));activeRow=ai;}
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
