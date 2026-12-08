@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bahala Na — Gen 1 · The Long Night</title>
+<style>
+  html,body{margin:0;height:100%;background:#111;color:#ccc;font:13px -apple-system,system-ui,sans-serif;overflow:hidden}
+  #wrap{display:flex;height:100%;align-items:center;justify-content:center;gap:16px}
+  #frame{height:calc(100% - 20px);aspect-ratio:9/16;position:relative}
+  #frame canvas{width:100%!important;height:100%!important;display:block;box-shadow:0 4px 30px #000}
+  #ui{width:230px;display:flex;flex-direction:column;gap:8px}
+  #ui button{background:#2b2b2b;color:#ddd;border:1px solid #444;border-radius:4px;padding:6px;cursor:pointer}
+  #scrub{width:100%}
+  #status{color:#999;min-height:36px}
+  .shot{font-size:12px;color:#888}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="wrap">
+  <div id="frame"></div>
+  <div id="ui">
+    <b>Gen 1 · The Long Night</b>
+    <div class="shot" id="shot"></div>
+    <input id="scrub" type="range" min="0" max="15" step="0.0417" value="0">
+    <button id="play">Play / pause (space)</button>
+    <button id="exp">Render MP4 (E)</button>
+    <div id="status"></div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildBedroom, standFan, monoblocChair } from './js/sets.js';
+import { makeBea, faceTexture, ANAT } from './js/characters.js';
+import { makeMug, makeHighlighter } from './js/props.js';
+import { box, group, mat, canvasTex, plane, C, grainTex } from './js/kit.js';
+
+const $ = id => document.getElementById(id);
+const W = 1080, H = 1920, FPS = 24, DUR = 15;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ---------- renderer + post ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.45;
+$('frame').appendChild(renderer.domElement);
+
+const L = buildBedroom('night', { bare: true });
+const scene = L.scene, room = L.room;
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.01, 100);
+// lamp bounce: warm light off the desk and walls so Bea reads clearly, plus a touch more moonlight in the room
+const bounceFill = new THREE.PointLight(0xffb070, 1.1, 0, 2); bounceFill.position.set(0.0, 0.95, -0.35); scene.add(bounceFill);
+const moonFill = new THREE.HemisphereLight(0x5a6fa8, 0x2a1a10, 0.55); scene.add(moonFill);
+
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(1); composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, W, H); gtao.updateGtaoMaterial({ radius: 0.1, distanceExponent: 1.4, thickness: 1, scale: 1 }); gtao.blendIntensity = 0.8; composer.addPass(gtao);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.3, 0.5, 0.86));
+const film = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.0) * 43758.5453); }
+    void main(){ vec4 c = texture2D(tDiffuse, vUv);
+      float g = h(vUv*vec2(1080.0,1920.0)) - 0.5; c.rgb += g*0.045;
+      vec2 d = vUv-0.5; c.rgb *= 1.0 - dot(d,d)*0.55; gl_FragColor = c; }`,
+});
+composer.addPass(new OutputPass());
+composer.addPass(film);
+
+// ---------- set dressing for the animation ----------
+const desk = L.desk;                         // desk group at world (0.1, 0, -0.86)
+const DESK_TOP = 0.42;
+monoblocChair(room, 0.06, -0.33, Math.PI);
+const fan = standFan(room, -0.95, 0.25, 2.2);
+const fanHead = fan.getObjectByName('fanHead');
+
+// main reviewer for shots 1–3: ruled page + highlight strips we reveal over time
+const R1 = group(scene, 0.04, DESK_TOP, -0.73, 'reviewer1');
+box(R1, 0.17, 0.035, 0.22, 0xeeeadd, 0, 0.0175, 0, { r: 0.003 });
+const ruled = canvasTex(256, 330, (g, w, h) => {
+  g.fillStyle = '#f3f0e6'; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(40,40,40,0.55)';
+  for (let y = 26; y < h - 16; y += 11) g.fillRect(20, y - 1, 150 + ((y * 37) % 70), 2.5);
+  g.fillStyle = 'rgba(40,40,40,0.75)'; g.fillRect(20, 8, 110, 6);
+});
+plane(R1, 0.168, 0.218, new THREE.MeshStandardMaterial({ map: ruled, roughness: 0.95 }), 0, 0.0358, 0, [-Math.PI / 2, 0, 0]);
+box(R1, 0.05, 0.012, 0.022, 0x151515, 0, 0.04, -0.1);
+const strips = [];
+const yelM = new THREE.MeshBasicMaterial({ color: 0xf6d618, transparent: true, opacity: 0.72, depthWrite: false });
+for (let y = 26, i = 0; y < 330 - 16; y += 11, i++) {
+  const len = (156 + ((y * 37) % 70)) / 256 * 0.168;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.0072), i === 26 ? yelM.clone() : yelM);
+  m.rotation.x = -Math.PI / 2;
+  const x0 = (16 / 256 - 0.5) * 0.168, zLocal = -(0.5 - y / 330) * 0.218;
+  m.userData = { x0, len, z: zLocal };
+  m.position.set(x0, 0.0365, zLocal); m.scale.x = 0.0001;
+  R1.add(m); strips.push(m);
+}
+// the thick chapter for shots 4–5 with a chunk of pages that flips
+const R2 = group(scene, 0.04, DESK_TOP, -0.73, 'reviewer2');
+box(R2, 0.17, 0.03, 0.22, 0xeeeadd, 0, 0.015, 0, { r: 0.003 });
+const chunkPivot = group(R2, -0.085, 0.03, 0);
+const chunk = box(chunkPivot, 0.17, 0.045, 0.22, 0xf1ede2, 0.085, 0.0225, 0, { r: 0.004 });
+plane(chunkPivot, 0.166, 0.216, new THREE.MeshStandardMaterial({ map: canvasTex(256, 330, (g, w, h) => { g.fillStyle = '#f3f0e6'; g.fillRect(0, 0, w, h); for (let y = 26; y < h - 16; y += 11) { g.fillStyle = 'rgba(40,40,40,0.5)'; g.fillRect(20, y - 1, 140 + ((y * 53) % 80), 2.5); } }), roughness: 0.95 }), 0.085, 0.0455, 0, [-Math.PI / 2, 0, 0]);
+for (let i = 0; i < 5; i++) box(chunkPivot, 0.172, 0.002, 0.222, 0xd8d3c4, 0.085, 0.008 + i * 0.008, 0, { r: 0.0005, cast: false });
+// a pinch of pages already read on the left
+box(R2, 0.17, 0.012, 0.22, 0xe9e4d6, -0.17, 0.006, 0, { r: 0.002 });
+
+const HL = makeHighlighter(scene, 0, 0, 0, 0, true);
+const HLcap = HL.children[1];            // the cap block
+const MUG = makeMug(scene, 0, 0, 0, 0);
+
+// ---------- Bea, fresh and wrecked ----------
+const FRESH = makeBea('fresh'), WRECK = makeBea('wrecked');
+[FRESH, WRECK].forEach(P => { scene.add(P.root); P.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); });
+// face states without rebuilding meshes
+const faceCache = new Map();
+function setFace(P, f) {
+  const key = JSON.stringify(f);
+  if (!faceCache.has(key)) faceCache.set(key, faceTexture(f));
+  P.faceMesh.material.map = faceCache.get(key); P.faceMesh.material.needsUpdate = true;
+  const tilt = { worried: 0.3, tired: 0.2, raised: 0, neutral: 0 }[f.brows || 'neutral'];
+  const lift = { raised: 0.018, worried: 0.008, tired: -0.012 }[f.brows] || 0;
+  P.brows.forEach((b, i) => { b.rotation.z = (i ? -1 : 1) * tilt; b.position.y = ANAT.head * 0.7 + lift; });
+}
+const handOf = arm => arm.children.find(c => c.name === 'hand');
+
+// ---------- motion helpers ----------
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const ease = x => x * x * (3 - 2 * x);
+const seg = (t, a, b) => ease(clamp01((t - a) / (b - a)));
+const lerp = (a, b, k) => a + (b - a) * k;
+const vlerp = (a, b, k) => a.clone().lerp(b, k);
+function shake(t, amp, seed = 0) {
+  const n = (f, p) => Math.sin(t * f + p + seed) * 0.6 + Math.sin(t * f * 2.31 + p * 1.7 + seed) * 0.3 + Math.sin(t * f * 5.13 + p * 0.3) * 0.1;
+  return { x: n(1.7, 0.3) * amp, y: n(2.1, 1.1) * amp, rx: n(1.3, 2.2) * amp * 0.6, ry: n(1.9, 0.7) * amp * 0.6, rz: n(1.1, 1.9) * amp * 0.5 };
+}
+
+const SEAT = { x: 0.06, z: -0.36 };
+/** aim an arm so its hand reaches a world point */
+const _q = new THREE.Quaternion(), _down = V(0, -1, 0);
+function reach(P, arm, target) {
+  P.root.updateMatrixWorld(true);
+  const local = arm.parent.worldToLocal(target.clone()).sub(arm.position);
+  if (local.lengthSq() < 1e-6) return;
+  _q.setFromUnitVectors(_down, local.normalize());
+  arm.quaternion.copy(_q);
+}
+function seated(P, lean, breath) {
+  P.root.position.set(SEAT.x, 0.105, SEAT.z); P.root.rotation.set(0, Math.PI, 0);
+  P.legL.rotation.set(-Math.PI / 2, 0, 0); P.legR.rotation.set(-Math.PI / 2, 0, 0);
+  P.torso.rotation.set(lean + breath, 0, 0);
+  P.head.rotation.set(0, 0, 0);
+}
+function stripPoint(i, k) {
+  const s = strips[Math.max(0, Math.min(strips.length - 1, i))];
+  const p = V(s.userData.x0 + s.userData.len * k, 0.04, s.userData.z);
+  return R1.localToWorld(p);
+}
+/** how much of the page is highlighted: returns [index, fraction] */
+function pageProgress(t) {
+  let p;
+  if (t < 3) p = 0;
+  else if (t < 6) p = lerp(9, 12.6, (t - 3) / 3);
+  else if (t < 7.6) p = lerp(24.0, 26.35, (t - 6) / 1.6);
+  else if (t < 8.3) p = lerp(26.35, 26.62, (t - 7.6) / 0.7);
+  else p = 26.62;
+  return [Math.floor(p), p - Math.floor(p)];
+}
+function applyStrips(t) {
+  const [i, f] = pageProgress(t);
+  strips.forEach((s, j) => { const k = j < i ? 1 : j === i ? f : 0; s.scale.x = Math.max(0.0001, s.userData.len * k); s.position.x = s.userData.x0 + s.userData.len * k / 2; });
+  strips[26].material.opacity = 0.35; // the last stroke: the highlighter is drying out
+}
+function holdIn(obj, hand, offset, rot) {
+  hand.updateMatrixWorld(true);
+  obj.position.copy(hand.localToWorld(offset.clone()));
+  const q = new THREE.Quaternion(); hand.getWorldQuaternion(q);
+  obj.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)));
+}
+
+// ---------- shots ----------
+const SHOTS = [
+  { a: 0, b: 3, name: '1 · wide high angle · knuckles, cap off' },
+  { a: 3, b: 6, name: '2 · medium close · "Five minutes na lang, \'Ma!"' },
+  { a: 6, b: 9, name: '3 · third person, right · the page goes yellow' },
+  { a: 9, b: 12, name: '4 · low angle, fan foreground · empty mug' },
+  { a: 12, b: 15, name: '5 · close 3/4 · "Chapter 7… bahala na." · sinks' },
+];
+const shotAt = t => SHOTS.findIndex(s => t >= s.a && t < s.b + (s.b === 15 ? 0.01 : 0));
+
+function setCam(pos, look, fov, t, amp, up = null) {
+  const s = shake(t, amp);
+  camera.position.copy(pos).add(V(s.x, s.y, 0));
+  camera.up.copy(up || V(0, 1, 0));
+  camera.lookAt(look);
+  camera.rotateX(s.rx); camera.rotateY(s.ry); camera.rotateZ(s.rz + 0.012);
+  camera.fov = fov; camera.updateProjectionMatrix();
+}
+
+/** third-person camera: behind and above Bea, orbiting her by yaw (0 = straight behind), whole body in frame */
+function tpCam(t, yawDeg, dist, height, fov, amp, lookY = 0.6) {
+  const yaw = THREE.MathUtils.degToRad(yawDeg);
+  const c = V(SEAT.x, lookY, SEAT.z - 0.08);
+  const px = THREE.MathUtils.clamp(c.x + Math.sin(yaw) * dist, -1.2, 1.2);
+  const pz = THREE.MathUtils.clamp(c.z + Math.cos(yaw) * dist, -1.03, 1.0);
+  setCam(V(px, height, pz), c, fov, t, amp);
+}
+
+function renderAt(t) {
+  t = Math.min(t, DUR - 1e-4);
+  const si = shotAt(t), P = si <= 2 ? FRESH : WRECK;
+  FRESH.root.visible = P === FRESH; WRECK.root.visible = P === WRECK;
+  R1.visible = si <= 2; R2.visible = si >= 3;
+  HL.visible = si <= 2; MUG.visible = true;
+  const breath = Math.sin(t * 2.4) * 0.012;
+  fanHead.rotation.y = Math.sin(t * 0.55) * 0.7;
+  fanHead.children.filter(c => c.isMesh && c.geometry.parameters === undefined).forEach(() => {});
+  const handR = handOf(P.armR), handL = handOf(P.armL);
+  const restL = V(-0.08, 0.47, -0.6), restR = V(0.2, 0.47, -0.6);
+  const hlDesk = V(0.2, DESK_TOP + 0.01, -0.68), mugDesk = V(0.27, DESK_TOP, -0.66);
+  MUG.position.copy(mugDesk); MUG.rotation.set(0, 0.5, 0);
+  applyStrips(t);
+  chunkPivot.rotation.set(0, 0, 0);
+
+  if (si === 0) {
+    // knuckle crack, take highlighter, pull cap
+    const lean = lerp(0.06, 0.16, seg(t, 2.0, 3.0));
+    seated(P, lean, breath);
+    const chest = V(SEAT.x, 0.6, -0.58), push = V(SEAT.x, 0.62, -0.7);
+    const crack = seg(t, 0.8, 1.15) - seg(t, 1.25, 1.5) * 0.3;
+    let tl = vlerp(restL, chest.clone().add(V(-0.04, 0, 0)), seg(t, 0.05, 0.8));
+    let tr = vlerp(restR, chest.clone().add(V(0.04, 0, 0)), seg(t, 0.05, 0.8));
+    tl = vlerp(tl, push.clone().add(V(-0.035, 0, 0)), crack); tr = vlerp(tr, push.clone().add(V(0.035, 0, 0)), crack);
+    P.torso.position.y = Math.sin(clamp01((t - 0.9) / 0.4) * Math.PI) * 0.012; // shoulders rise and drop
+    const grab = hlDesk.clone().add(V(0, 0.06, 0.02));
+    tr = vlerp(tr, grab, seg(t, 1.5, 1.95));
+    tr = vlerp(tr, V(0.12, 0.54, -0.66), seg(t, 2.05, 2.5));
+    tl = vlerp(tl, restL, seg(t, 1.5, 2.0));
+    tl = vlerp(tl, V(0.07, 0.55, -0.64), seg(t, 2.15, 2.45));
+    tl = vlerp(tl, V(-0.1, 0.53, -0.6), seg(t, 2.5, 2.85));
+    reach(P, P.armR, tr); reach(P, P.armL, tl);
+    if (t < 1.95) { HL.position.copy(hlDesk); HL.rotation.set(0, 0.9, 0); HLcap.position.set(0, 0.01, 0.058); }
+    else { holdIn(HL, handR, V(0, -0.06, 0.02), [0.4, 0, 0]); }
+    if (t > 2.45) { HL.updateMatrixWorld(true); HLcap.position.set(0, 0.01, 0.058); const capW = handL.localToWorld(V(0, -0.06, 0)); HLcap.position.copy(HL.worldToLocal(capW)); }
+    setFace(P, { eyes: (t > 1.15 && t < 1.25) ? 'closed' : 'open', brows: 'raised' });
+    P.head.rotation.x = lerp(0.0, 0.12, seg(t, 2.2, 3.0));
+    tpCam(t, 75, 1.25, 1.15, 66, 0.005, 0.7);
+  }
+  else if (si <= 2) {
+    // highlighting rhythm (shot 2) and the last lines (shot 3)
+    seated(P, 0.16, breath);
+    HLcap.position.set(0, 0.01, 0.058); HLcap.visible = false;
+    const [i, f] = pageProgress(t);
+    const tip = stripPoint(i, f);
+    let tr = tip.clone().add(V(0.015, 0.06, 0.045));
+    if (si === 2 && t > 8.3) tr.add(V(Math.sin(t * 70) * 0.01, 0.05 * seg(t, 8.3, 8.45), 0)); // lift + two shakes
+    reach(P, P.armR, tr);
+    reach(P, P.armL, V(-0.11, 0.46, -0.66));
+    holdIn(HL, handR, V(0, -0.06, 0.02), [0.4, 0, 0]);
+    P.head.rotation.x = 0.12;
+    const talk = si === 1 && t > 4.45 && t < 5.55;
+    if (si === 1) P.head.rotation.z = -0.13 * (seg(t, 4.3, 4.6) - seg(t, 5.5, 5.8));
+    const mouth = talk ? (Math.floor(t * 9) % 2 ? 'o' : 'small') : null;
+    setFace(P, { eyes: (si === 1 && t > 3.9 && t < 4.0) ? 'closed' : 'open', brows: talk ? 'raised' : 'neutral', mouth });
+    if (si === 1) tpCam(t, -110, 1.25, 1.05, 66, 0.004, 0.72);
+    else tpCam(t, 115, 1.2, 1.05, 66, 0.004, 0.7);
+  }
+  else if (si === 3) {
+    // wrecked: the empty mug
+    seated(P, 0.08, breath * 0.6);
+    P.head.updateMatrixWorld(true);
+    const mouthPos = V(SEAT.x, 0.79, -0.6);
+    let tr = vlerp(mugDesk.clone().add(V(0, 0.07, 0.03)), mouthPos, seg(t, 9.0, 9.9));
+    tr = vlerp(tr, V(SEAT.x + 0.02, 0.64, -0.64), seg(t, 11.0, 11.5));
+    reach(P, P.armR, tr);
+    reach(P, P.armL, V(-0.12, 0.46, -0.66));
+    const tilt = lerp(0, 0.7, seg(t, 9.5, 10.0)) + lerp(0, 1.0, seg(t, 10.0, 10.9)) - lerp(0, 1.95, seg(t, 11.0, 11.5));
+    holdIn(MUG, handR, V(-0.05, -0.06, 0.0), [0, 0, 0]);
+    MUG.rotation.set(tilt, 0.5, 0);
+    P.head.rotation.x = -0.38 * seg(t, 10.0, 10.8) + 0.62 * seg(t, 11.0, 11.6);
+    setFace(P, { eyes: (t > 11.15 && t < 11.35) ? 'closed' : 'tired', brows: 'tired', bags: true });
+    tpCam(t, 118, 1.2, 1.0, 66, 0.005, 0.7);
+  }
+  else {
+    // the thick chapter, the mumble, the sink
+    const sink = seg(t, 13.9, 15.0);
+    seated(P, lerp(0.16, 0.62, sink), breath * (1 - sink));
+    const flip = Math.pow(clamp01((t - 12.8) / 0.7), 1.6);
+    chunkPivot.rotation.z = Math.PI * flip;
+    R2.updateMatrixWorld(true);
+    const edge = chunk.localToWorld(V(0.08, 0.02, 0.09));
+    let tl = vlerp(V(-0.12, 0.47, -0.62), edge.clone().add(V(0, 0.05, 0.02)), seg(t, 12.0, 12.75));
+    if (t > 12.75) tl = edge.clone().add(V(0, 0.05, 0.02));
+    tl = vlerp(tl, V(-0.13, 0.47, -0.6), seg(t, 13.4, 13.9));
+    tl = vlerp(tl, V(-0.06, 0.45, -0.66), sink);
+    reach(P, P.armL, tl);
+    reach(P, P.armR, vlerp(V(0.2, 0.47, -0.62), V(0.13, 0.45, -0.64), sink));
+    P.head.rotation.x = lerp(0.12, 0.45, sink);
+    P.head.rotation.z = lerp(0, 1.05, sink);
+    const talk = t > 13.3 && t < 14.0;
+    setFace(P, { eyes: t > 14.45 ? 'closed' : 'tired', brows: 'tired', bags: true, mouth: talk ? (Math.floor(t * 7) % 2 ? 'small' : 'flat') : null });
+    const k = seg(t, 12.0, 15.0) * 0.28;
+    tpCam(t, lerp(-108, -116, k / 0.28), lerp(1.25, 1.08, k / 0.28), lerp(1.02, 0.9, k / 0.28), 66, lerp(0.004, 0.0015, sink), lerp(0.7, 0.6, k / 0.28));
+  }
+  film.uniforms.time.value = t;
+  composer.render();
+  const s = SHOTS[si]; $('shot').textContent = `Shot ${s.name}  —  ${t.toFixed(2)}s`;
+}
+
+// ---------- playback ----------
+let t = 0, playing = false, last = performance.now(), exporting = false;
+$('scrub').oninput = e => { t = +e.target.value; playing = false; renderAt(t); };
+$('play').onclick = () => { playing = !playing; };
+window.addEventListener('keydown', e => { if (e.code === 'Space') { playing = !playing; e.preventDefault(); } if (e.key === 'e' || e.key === 'E') exportMP4(); });
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (playing && !exporting) { t = (t + dt) % DUR; $('scrub').value = t; renderAt(t); }
+  requestAnimationFrame(loop);
+}
+
+// ---------- frame-exact MP4 through WebCodecs ----------
+async function exportMP4() {
+  if (!('VideoEncoder' in window)) { $('status').textContent = 'No WebCodecs in this browser.'; return; }
+  const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs');
+  exporting = true; playing = false;
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: FPS }, fastStart: 'in-memory' });
+  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { $('status').textContent = 'Encoder error: ' + e.message; } });
+  enc.configure({ codec: 'avc1.640033', width: W, height: H, bitrate: 16e6, framerate: FPS });
+  const N = DUR * FPS;
+  for (let i = 0; i < N; i++) {
+    renderAt(i / FPS);
+    const vf = new VideoFrame(renderer.domElement, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+    enc.encode(vf, { keyFrame: i % FPS === 0 }); vf.close();
+    if (i % 6 === 0) { $('status').textContent = `Rendering frame ${i + 1} / ${N}`; await new Promise(r => setTimeout(r, 0)); }
+    while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 4));
+  }
+  await enc.flush(); muxer.finalize();
+  const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+  const res = await fetch('/upload?name=gen1_the_long_night.mp4', { method: 'POST', body: blob });
+  const saved = await res.text();
+  $('status').textContent = 'Exported: ' + saved; exporting = false;
+  window.__gen1.lastExport = saved;
+  return saved;
+}
+async function still(time, name) {
+  renderAt(time);
+  const blob = await new Promise(r => renderer.domElement.toBlob(r, 'image/png'));
+  const res = await fetch('/upload?name=' + name + '.png', { method: 'POST', body: blob });
+  return res.text();
+}
+window.__gen1 = { renderAt, exportMP4, still, lastExport: "", scene, camera, FRESH, WRECK, R1, fan, THREE };
+renderAt(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

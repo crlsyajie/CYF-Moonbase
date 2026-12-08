@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bahala Na — Asset Kit</title>
+<style>
+  html,body{margin:0;background:#151515;color:#ddd;font:13px/1.4 -apple-system,system-ui,sans-serif;height:100%}
+  #bar{display:flex;gap:6px;flex-wrap:wrap;padding:8px;background:#1e1e1e;border-bottom:1px solid #333}
+  #bar button{background:#2b2b2b;color:#ddd;border:1px solid #444;border-radius:4px;padding:5px 9px;cursor:pointer}
+  #bar button.on{background:#f4d21e;color:#111;border-color:#f4d21e}
+  #bar .save{margin-left:auto;background:#3a3a3a}
+  #stage{display:flex;align-items:center;justify-content:center;height:calc(100% - 92px);padding:10px;box-sizing:border-box}
+  #stage canvas{max-width:100%;max-height:100%;box-shadow:0 4px 30px #000}
+  #status{padding:4px 10px;color:#999;height:20px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="bar"></div>
+<div id="status">loading…</div>
+<div id="stage"></div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { makeDefault, makeBea, makeNanay, makeReyes, makePaolo, makeClassmate } from './js/characters.js';
+import { mat, canvasTex, box, group } from './js/kit.js';
+import { buildBedroom, buildStreet, buildClassroom } from './js/sets.js';
+import { makeReviewer, makeHighlighter, makeMug, makePhone, makeCoil, makePandesalBag, makeYellowPad, makeJeepney } from './js/props.js';
+
+const $ = id => document.getElementById(id);
+const status = t => $('status').textContent = t;
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+/** render one camera view at w×h and return the canvas (valid until the next render) */
+function renderShot(scene, cam, w, h, { ao = !scene.userData.noAO, bloom = 0 } = {}) {
+  renderer.setSize(w, h, false);
+  cam.aspect = w / h; cam.updateProjectionMatrix();
+  const composer = new EffectComposer(renderer);
+  composer.setPixelRatio(1); composer.setSize(w, h);
+  composer.addPass(new RenderPass(scene, cam));
+  if (ao) { const g = new GTAOPass(scene, cam, w, h); g.updateGtaoMaterial({ radius: 0.12, distanceExponent: 1.4, thickness: 1, scale: 1 }); g.blendIntensity = 0.85; composer.addPass(g); }
+  if (bloom) composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), bloom, 0.5, 0.86));
+  composer.addPass(new OutputPass());
+  composer.render();
+  composer.dispose();
+  return renderer.domElement;
+}
+
+// fine film grain over the finished image
+const grain = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); const d = g.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; })();
+function addGrain(g, w, h, a = 0.045) { g.save(); g.globalAlpha = a; g.globalCompositeOperation = 'overlay'; g.fillStyle = g.createPattern(grain, 'repeat'); g.fillRect(0, 0, w, h); g.restore(); }
+
+// ---------- character sheet studio: warm dark backdrop with a glow, like the reference ----------
+const backdropTex = canvasTex(1024, 1024, (g, w, h) => {
+  const r = g.createRadialGradient(w * 0.5, h * 0.36, 10, w * 0.5, h * 0.45, w * 0.75);
+  r.addColorStop(0, '#6a4428'); r.addColorStop(0.35, '#3b2516'); r.addColorStop(1, '#130b06');
+  g.fillStyle = r; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 700; i++) { g.globalAlpha = Math.random() * 0.35; g.fillStyle = '#f3c993'; const s = Math.random() * 2.2; g.fillRect(Math.random() * w, Math.random() * h, s, s); }
+  g.globalAlpha = 1;
+});
+function studio({ wide = false } = {}) {
+  const s = new THREE.Scene();
+  s.background = backdropTex; s.userData.noAO = true;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.6), new THREE.ShadowMaterial({ opacity: 0.6, color: 0x0a0503 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+  s.add(new THREE.HemisphereLight(0xffe2c0, 0x2a1a10, 1.1));
+  const key = new THREE.SpotLight(0xffd2a0, wide ? 60 : 38, 0, wide ? 0.95 : 0.55, 0.6, 2);
+  key.position.set(wide ? 1.6 : 1.0, wide ? 3.4 : 2.6, wide ? 3.6 : 2.6); key.target.position.set(0, 0.4, 0); s.add(key.target);
+  key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 6; key.shadow.bias = -0.0003; key.shadow.normalBias = 0.01;
+  s.add(key);
+  const rim = new THREE.DirectionalLight(0xffa860, 2.6); rim.position.set(-1.5, 2.2, -2.5); s.add(rim);
+  const rim2 = new THREE.DirectionalLight(0xffc080, 1.4); rim2.position.set(1.8, 1.5, -2); s.add(rim2);
+  const fill = new THREE.DirectionalLight(0xc8d4ff, 0.35); fill.position.set(-2.5, 1, 2); s.add(fill);
+  return s;
+}
+
+/** camera framing: look at target from a direction, fit a given frame height */
+function frameCam(target, height, aspect, { fov = 22, dir = [0, 0.04, 1] } = {}) {
+  const cam = new THREE.PerspectiveCamera(fov, aspect, 0.01, 100);
+  const dist = (height / 2) / Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const d = new THREE.Vector3(...dir).normalize();
+  cam.position.copy(target).addScaledVector(d, dist);
+  cam.lookAt(target);
+  return cam;
+}
+
+const figTop = P => { P.root.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(P.root); return b; };
+
+/** build a sheet: panels = [{show:[P..], target, height, dir}] laid out side by side with white gutters */
+function sheet(panels, { W = 3840, H = 2160, gutter = 16 } = {}) {
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const g = out.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  const n = panels.length, pw = Math.floor((W - gutter * (n + 1)) / n), ph = H - gutter * 2;
+  panels.forEach((p, i) => {
+    p.scene.traverse(o => { if (o.userData.fig) o.visible = p.show.includes(o.userData.fig); });
+    if (p.before) p.before();
+    let height = p.height;
+    if (p.fitW) height = Math.max(height, p.fitW * 1.18 / (pw / ph));   // never crop the arms
+    const cam = frameCam(p.target, height, pw / ph, p);
+    const c = renderShot(p.scene, cam, pw, ph);
+    g.drawImage(c, gutter + i * (pw + gutter), gutter, pw, ph);
+  });
+  addGrain(g, W, H);
+  return out;
+}
+
+function addFig(scene, P, x = 0, rotY = 0) { P.root.position.x = x; P.root.rotation.y = rotY; P.root.userData.fig = P; scene.add(P.root); return P; }
+
+// close-up / full-body targets from the figure's bounding box
+const closeT = (P, x = 0) => { const b = figTop(P); const top = b.max.y; return { target: new THREE.Vector3(x, top - 0.42, 0), height: 0.86, fitW: 0.5 }; };
+const fullT = (P, x = 0) => { const b = figTop(P); const top = b.max.y; return { target: new THREE.Vector3(x, top / 2, 0), height: top * 1.16, fitW: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) }; };
+
+// ---------- the views ----------
+const VIEWS = {
+  sheet_default: {
+    label: 'DEFAULT body (template)',
+    build() {
+      const s = studio();
+      const P = addFig(s, makeDefault());
+      const t = fullT(P), rot = r => () => { P.root.rotation.y = r; };
+      return sheet([
+        { scene: s, show: [P], ...t, before: rot(0) },
+        { scene: s, show: [P], ...t, before: rot(-0.62) },
+        { scene: s, show: [P], ...t, before: rot(-Math.PI / 2) },
+        { scene: s, show: [P], ...t, before: rot(Math.PI) },
+      ]);
+    },
+  },
+  sheet_bea_night: {
+    label: 'Bea · night (fresh / wrecked)',
+    build() {
+      const s = studio();
+      const a = addFig(s, makeBea('fresh')), b = addFig(s, makeBea('wrecked'));
+      return sheet([
+        { scene: s, show: [a], ...closeT(a) },
+        { scene: s, show: [a], ...fullT(a) },
+        { scene: s, show: [b], ...closeT(b) },
+        { scene: s, show: [b], ...fullT(b) },
+      ]);
+    },
+  },
+  sheet_bea_uniform: {
+    label: 'Bea · uniform',
+    build() {
+      const s = studio();
+      const a = addFig(s, makeBea('uniform', { backpack: true })), back = addFig(s, makeBea('uniform', { backpack: true }), 0, Math.PI);
+      return sheet([
+        { scene: s, show: [a], ...closeT(a) },
+        { scene: s, show: [a], ...fullT(a) },
+        { scene: s, show: [back], ...fullT(back) },
+      ]);
+    },
+  },
+  sheet_nanay: {
+    label: 'Nanay Lorna',
+    build() {
+      const s = studio();
+      const a = addFig(s, makeNanay()), side = addFig(s, makeNanay(), 0, -Math.PI / 2);
+      return sheet([
+        { scene: s, show: [a], ...closeT(a) },
+        { scene: s, show: [a], ...fullT(a) },
+        { scene: s, show: [side], ...closeT(side) },
+      ]);
+    },
+  },
+  sheet_reyes_paolo: {
+    label: "Ma'am Reyes + Paolo",
+    build() {
+      const s = studio();
+      const r = addFig(s, makeReyes(), -0.32), p = addFig(s, makePaolo(), 0.32);
+      const t = fullT(p);
+      return sheet([
+        { scene: s, show: [r], ...closeT(r, -0.32) },
+        { scene: s, show: [r, p], target: new THREE.Vector3(0, t.target.y, 0), height: t.height * 1.05, fitW: 1.2 },
+        { scene: s, show: [p], ...closeT(p, 0.32) },
+      ]);
+    },
+  },
+  sheet_classmates: {
+    label: 'Classmates lineup',
+    build() {
+      const s = studio(); const figs = [];
+      for (let i = 0; i < 8; i++) figs.push(addFig(s, makeClassmate(i), (i - 3.5) * 0.64));
+      const out = document.createElement('canvas'); out.width = 3840; out.height = 2160;
+      const g = out.getContext('2d');
+      const cam = frameCam(new THREE.Vector3(0, 0.46, 0), 3.15, 16 / 9, { fov: 24 });
+      g.drawImage(renderShot(s, cam, 3840, 2160), 0, 0);
+      addGrain(g, 3840, 2160);
+      return out;
+    },
+  },
+};
+
+
+// ---------- location plates (one camera, 16:9, no people) ----------
+function plate(build, camName) {
+  const L = build();
+  renderer.toneMappingExposure = L.exposure ?? 1;
+  const out = document.createElement('canvas'); out.width = 3840; out.height = 2160;
+  const g = out.getContext('2d');
+  g.drawImage(renderShot(L.scene, L.cams[camName], 3840, 2160, { bloom: L.bloom ?? 0.25 }), 0, 0);
+  renderer.toneMappingExposure = 1;
+  addGrain(g, 3840, 2160, 0.05);
+  return out;
+}
+function assetShot(scene, cam) {
+  const out = document.createElement('canvas'); out.width = 3840; out.height = 2160;
+  const g = out.getContext('2d'); g.drawImage(renderShot(scene, cam, 3840, 2160), 0, 0); addGrain(g, 3840, 2160); return out;
+}
+Object.assign(VIEWS, {
+  loc_bedroom_night_front:   { label: 'L1 bedroom · night · front',   build: () => plate(() => buildBedroom('night'), 'front') },
+  loc_bedroom_night_reverse: { label: 'L1 bedroom · night · reverse', build: () => plate(() => buildBedroom('night'), 'reverse') },
+  loc_bedroom_dawn_front:    { label: 'L1 bedroom · dawn · front',    build: () => plate(() => buildBedroom('dawn'), 'front') },
+  loc_street_front:          { label: 'L2 street · front (gate)',     build: () => plate(buildStreet, 'front') },
+  loc_street_reverse:        { label: 'L2 street · reverse (sun)',    build: () => plate(buildStreet, 'reverse') },
+  loc_classroom_front:       { label: 'L3 classroom · front',         build: () => plate(buildClassroom, 'front') },
+  loc_classroom_reverse:     { label: 'L3 classroom · reverse',       build: () => plate(buildClassroom, 'reverse') },
+  asset_props: {
+    label: 'Asset · props',
+    build() {
+      const s = studio();
+      const t = group(s, 0, 0, 0);
+      box(t, 1.5, 0.04, 0.62, mat(0x8a5a34, { bump: 1.4 }), 0, 0.02, 0);
+      const y = 0.04;
+      makeReviewer(t, -0.56, y, 0.02, { rotY: 0.1 });
+      makeHighlighter(t, -0.36, y, 0.12, 0.8);
+      makeMug(t, -0.2, y, -0.05, 0.5);
+      makePhone(t, -0.04, y, 0.1, 0.2);
+      makeCoil(t, 0.13, y, -0.06);
+      makePandesalBag(t, 0.33, y, -0.02, -0.3);
+      makeYellowPad(t, 0.57, y, 0.04, -0.15);
+      s.traverse(o => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } });
+      const cam = new THREE.PerspectiveCamera(24, 16 / 9, 0.01, 50); cam.position.set(0.0, 1.0, 1.55); cam.lookAt(0, 0.04, 0.0);
+      return assetShot(s, cam);
+    },
+  },
+  asset_jeepney: {
+    label: 'Asset · jeepney',
+    build() {
+      const s = studio({ wide: true });
+      const J1 = makeJeepney(); J1.userData.fig = 'a'; s.add(J1);
+      const p = (rot, camPos) => ({ scene: s, show: ['a'], target: new THREE.Vector3(0, 0.62, 0), height: 2.0, fitW: 3.6, fov: 30, dir: camPos, before: () => { J1.rotation.y = rot; } });
+      return sheet([p(0, [1.0, 0.22, 0.8]), p(0, [-1.0, 0.22, 0.8])]);
+    },
+  },
+});
+
+// ---------- UI ----------
+let current = null;
+async function show(name) {
+  status('rendering ' + name + '…');
+  await new Promise(r => setTimeout(r, 30));
+  const t0 = performance.now();
+  const c = VIEWS[name].build();
+  $('stage').innerHTML = ''; $('stage').appendChild(c); current = { name, canvas: c };
+  document.querySelectorAll('#bar button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === name));
+  history.replaceState(null, '', '?view=' + name);
+  status(`${VIEWS[name].label} — ${c.width}×${c.height} — ${Math.round(performance.now() - t0)} ms`);
+  return c;
+}
+async function save(name = current.name, canvas = current.canvas) {
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  const res = await fetch('/upload?name=' + name + '.png', { method: 'POST', body: blob });
+  const t = await res.text(); status(t); return t;
+}
+async function renderAll(filter = '') {
+  const done = [];
+  for (const n of Object.keys(VIEWS)) if (n.includes(filter)) { await show(n); done.push(await save()); }
+  return done;
+}
+Object.keys(VIEWS).forEach(n => { const b = document.createElement('button'); b.textContent = VIEWS[n].label; b.dataset.v = n; b.onclick = () => show(n); $('bar').appendChild(b); });
+const sb = document.createElement('button'); sb.textContent = 'Save PNG'; sb.className = 'save'; sb.onclick = () => save(); $('bar').appendChild(sb);
+
+window.__bahala = { show, save, renderAll, VIEWS };
+const q = new URLSearchParams(location.search).get('view');
+show(q && VIEWS[q] ? q : 'sheet_default');
+</script>
+</body>
+</html>
